@@ -283,6 +283,13 @@ async function submitSignup(){
   }});
   if(error)throw error;
   if(result?.error)throw new Error(result.error);
+  const {data:priorSession}=await MISY_SB.auth.getSession();
+  const {data:signupAuth,error:signupAuthError}=await MISY_SB.auth.signInWithPassword({email:username+'@login.misy.invalid',password});
+  if(signupAuthError||!signupAuth.user)throw new Error('Inscription créée, mais les informations scolaires doivent être complétées par le gestionnaire.');
+  const {error:completeError}=await MISY_SB.from('member_signup_requests').update({sex:$('suSex').value,school:g('suSchool')}).eq('auth_user_id',signupAuth.user.id).eq('status','pending');
+  await MISY_SB.auth.signOut();
+  if(priorSession?.session)await MISY_SB.auth.setSession({access_token:priorSession.session.access_token,refresh_token:priorSession.session.refresh_token});
+  if(completeError)throw completeError;
   alert(result?.message||'Votre demande a été envoyée.');
   $('signupModal').classList.add('hidden');
   ['suLast','suFirst','suSchool','suPhone','suUser','suPass','suPass2','suFather','suMother','suChild1','suChild2','suChild3','suChild4','suChild5'].forEach(id=>$(id).value='');
