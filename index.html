@@ -192,6 +192,13 @@ header p{color:#ffd83a;font-weight:900;letter-spacing:.8px;transform:perspective
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
+/* Compatibilité avec les navigateurs anciens ne proposant pas structuredClone */
+if(typeof window.structuredClone!=='function'){
+ window.structuredClone=function(value){
+  if(value===undefined)return undefined;
+  return JSON.parse(JSON.stringify(value));
+ };
+}
 const KEY='mutuelle_yoho_v5', OLD_KEY='mutuelle_yoho_v4';
 const DEFAULT={version:4,accueil:{presentation:"La Mutuelle des instituteurs et institutrices du secteur YOHO (IEPP Bouaflé-Centre) est une association fraternelle d'entraide et de solidarité regroupant les enseignants du secteur.",prestations:"• Assistance mariage et naissance d'enfant\n• Soutien en cas de promotion professionnelle\n• Assistance maladie et incident grave\n• Solidarité décès (adhérent, ascendant, descendant)"},adherents:[],paiements:[],assistances:[],annonces:[],createdAt:new Date().toISOString()};
 let isAdmin=false,currentMember=null,db;
