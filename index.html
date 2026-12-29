@@ -254,8 +254,9 @@ async function announcementPoster(n){
   const line=String(n.message||'').match(/^Bénéficiaire\s*:\s*(.+)$/im);
   if(line){const target=line[1].trim().toLocaleLowerCase();m=db.adherents.find(x=>(((x.nomFamille||x.nom||'')+' '+(x.prenoms||'')).trim().toLocaleLowerCase()===target));}
  }
+ const photoPath=m?.photoPath||n.beneficiaryPhotoPath||'';
  let photo='';
- if(m?.photoPath){const {data,error}=await MISY_SB.storage.from('member-photos').createSignedUrl(m.photoPath,900);if(!error&&data?.signedUrl)photo='<img src="'+data.signedUrl+'" alt="Photo du bénéficiaire">'}
+ if(photoPath){const {data,error}=await MISY_SB.storage.from('member-photos').createSignedUrl(photoPath,900);if(!error&&data?.signedUrl)photo='<img src="'+data.signedUrl+'" alt="Photo du bénéficiaire">'}
  const name=m?((m.nomFamille||m.nom||'')+' '+(m.prenoms||'')).trim():(n.adherentNom||'');
  const beneficiary=(m||beneficiaryId||name)?'<div class="ann-beneficiary">'+(photo||'<div class="ann-photo-placeholder">Photo non disponible</div>')+'<div><b>Adhérent à assister : '+esc(name||'Bénéficiaire à confirmer')+'</b><small>Bénéficiaire désigné pour cette annonce</small></div></div>':'';
  const raw=eventText(n),detailMatch=raw.match(/Appel de fonds\s*:\s*tous les adhérents actifs\s*([\s\S]*)/i),details=detailMatch?detailMatch[1].trim():'';
@@ -280,7 +281,7 @@ async function renderAnnouncements(){
 async function renderMemberPortal(){
  if(!currentMember)return;
  const m=currentMember,p=db.paiements.filter(x=>x.adherentId===m.id).sort((a,b)=>(b.date||'').localeCompare(a.date||'')),a=db.assistances.filter(x=>x.adherentId===m.id).sort((x,y)=>(y.date||'').localeCompare(x.date||''));
- const announcements=[...db.annonces].sort((x,y)=>(y.date||'').localeCompare(x.date||''));
+ const announcements=[...db.annonces].sort((x,y)=>(y.date||'').localeCompare(x.date||'')||(y.createdAt||'').localeCompare(x.createdAt||''));
  $('portalWelcome').textContent='Bienvenue, '+m.prenoms+' '+m.nomFamille;
  $('portalSchool').textContent=(m.ecole||'')+' · Identifiant : '+m.identifiant;
  $('portalPaymentTotal').textContent=money(p.filter(x=>!x.annule).reduce((sum,x)=>sum+validAmount(x.montant),0));
@@ -418,18 +419,19 @@ async function loadRemoteData(role,userId){
   MISY_SB.from('members').select('*'),
   MISY_SB.from('contributions').select('*'),
   MISY_SB.from('assistances').select('*'),
-  MISY_SB.from('announcements').select('*'),
+  role==='member'?MISY_SB.rpc('get_member_visible_announcements'):MISY_SB.from('announcements').select('*'),
   MISY_SB.from('mutual_settings').select('*').eq('id',1).maybeSingle()
  ]);
  for(const x of [mr,pr,ar,nr])if(x.error)throw x.error;
  const members=mr.data||[];
+ const announcementRows=[...(nr.data||[])].sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
  db=normalize({
   version:5,
   accueil:sr.data?{presentation:sr.data.presentation,prestations:sr.data.prestations}:DEFAULT.accueil,
   adherents:members.map(m=>({id:m.id,nom:(m.last_name+' '+m.first_names).trim(),nomFamille:m.last_name,prenoms:m.first_names,sexe:m.sex,ecole:m.school,tel:m.whatsapp,identifiant:m.login_identifier,actif:m.status==='active',famille:Array.isArray(m.family)?m.family:[],conjoint:{nom:(Array.isArray(m.family)?m.family.find(x=>/conjoint/i.test(String(x?.type||'')))?.nom:'')||''},pere:{nom:m.father_name||'',sexe:'Masculin'},mere:{nom:m.mother_name||'',sexe:'Féminin'},enfants:(m.children||[]).map(x=>({nom:x.nom||x.name||''})),photoPath:m.photo_path,authUserId:m.auth_user_id})),
   paiements:(pr.data||[]).map(p=>({id:p.id,adherentId:p.member_id,nom:members.find(m=>m.id===p.member_id)?(members.find(m=>m.id===p.member_id).last_name+' '+members.find(m=>m.id===p.member_id).first_names):'Adhérent',montant:Number(p.amount),date:p.paid_at,dateDebutPaiement:p.payment_start,dateButoirPaiement:p.due_date,periode:p.period,mode:p.payment_method,reference:p.reference,annule:p.cancelled===true,annuleLe:p.cancelled_at||'',motifAnnulation:p.cancellation_reason||''})),
   assistances:(ar.data||[]).map(a=>({id:a.id,adherentId:a.member_id,nom:members.find(m=>m.id===a.member_id)?(members.find(m=>m.id===a.member_id).last_name+' '+members.find(m=>m.id===a.member_id).first_names):'Adhérent',motif:a.reason,montant:Number(a.amount),date:a.assistance_date,note:a.details})),
-  annonces:(nr.data||[]).map(n=>({id:n.id,date:n.event_date,categorie:n.category,nature:n.circumstance,message:n.message,adherentId:n.member_id,adherentNom:members.find(m=>m.id===n.member_id)?(members.find(m=>m.id===n.member_id).last_name+' '+members.find(m=>m.id===n.member_id).first_names):''}))
+  annonces:announcementRows.map(n=>({id:n.id,date:n.event_date,categorie:n.category,nature:n.circumstance,message:n.message,adherentId:n.member_id,adherentNom:n.beneficiary_last_name?((n.beneficiary_last_name+' '+(n.beneficiary_first_names||'')).trim()):(members.find(m=>m.id===n.member_id)?(members.find(m=>m.id===n.member_id).last_name+' '+members.find(m=>m.id===n.member_id).first_names):''),beneficiaryPhotoPath:n.beneficiary_photo_path||(members.find(m=>m.id===n.member_id)?.photo_path||''),createdAt:n.created_at||''}))
  });
  renderAll();
 }
