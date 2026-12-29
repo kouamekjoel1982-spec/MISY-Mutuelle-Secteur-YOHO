@@ -274,7 +274,7 @@ async function renderAnnouncements(){
 async function renderMemberPortal(){
  if(!currentMember)return;
  const m=currentMember,p=db.paiements.filter(x=>x.adherentId===m.id).sort((a,b)=>(b.date||'').localeCompare(a.date||'')),a=db.assistances.filter(x=>x.adherentId===m.id).sort((x,y)=>(y.date||'').localeCompare(x.date||''));
- const announcements=db.annonces.filter(n=>n.adherentId===m.id||n.categorie==='Information générale'||eventMeta(n)).sort((x,y)=>(y.date||'').localeCompare(x.date||''));
+ const announcements=[...db.annonces].sort((x,y)=>(y.date||'').localeCompare(x.date||''));
  $('portalWelcome').textContent='Bienvenue, '+m.prenoms+' '+m.nomFamille;
  $('portalSchool').textContent=(m.ecole||'')+' · Identifiant : '+m.identifiant;
  $('portalPaymentTotal').textContent=money(p.filter(x=>!x.annule).reduce((sum,x)=>sum+validAmount(x.montant),0));
