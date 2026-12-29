@@ -241,6 +241,13 @@ async function submitMemberLogin(){const username=$('memberLoginUsername').value
 function memberLogout(){currentMember=null;$('memberPortal').classList.add('hidden');$('memberLogoutBtn').classList.add('hidden');$('memberLoginBtn').classList.remove('hidden');$('loginBtn').classList.remove('hidden');document.querySelector('.tabs').classList.remove('hidden');showTab('dashboard',document.querySelector('.tab'));}
 function eventMeta(n){if(n&&n.eventMeta)return n.eventMeta;const m=String(n?.message||'').match(/\n\[\[MISY_EVENT:([\s\S]*?)\]\]\s*$/);if(!m)return null;try{return JSON.parse(m[1])}catch(e){return null}}
 function eventText(n){return String(n?.message||'').replace(/\n\[\[MISY_EVENT:[\s\S]*?\]\]\s*$/,'').trim()}
+function uniqueAnnouncements(list){
+ const seen=new Set();
+ return [...list].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||'')).filter(n=>{
+  const e=eventMeta(n)||{},key=[n.categorie,n.nature,n.date,e.amount||'',e.start||'',e.due||''].join('|');
+  if(seen.has(key))return false;seen.add(key);return true;
+ });
+}
 function activeEvents(){return db.annonces.filter(n=>{const e=eventMeta(n);return e&&Number(e.amount)>0&&e.start&&e.due})}
 function renderPaymentEventInfo(){const n=db.annonces.find(x=>x.id===$('paymentEvent')?.value),e=eventMeta(n),host=$('paymentEventInfo');if(!host)return;host.textContent=e?'Montant par adhérent : '+money(e.amount)+' · Début : '+frDate(e.start)+' · Date limite : '+frDate(e.due):'Choisissez un événement pour afficher le montant et les dates.'}
 async function previewAnnouncementMember(){const host=$('annMemberPreview'),id=$('annMember')?.value,m=db.adherents.find(a=>a.id===id);if(!host)return;if(!m){host.classList.add('muted');host.innerHTML='Sélectionnez un adhérent pour afficher son nom et sa photo.';return}const fullName=((m.nomFamille||m.nom||'')+' '+(m.prenoms||'')).trim();let photo='';if(m.photoPath){const {data,error}=await MISY_SB.storage.from('member-photos').createSignedUrl(m.photoPath,900);if(!error&&data?.signedUrl)photo='<img src="'+data.signedUrl+'" alt="Photo de '+esc(fullName)+'">'}host.classList.remove('muted');host.innerHTML=(photo||'<div class="ann-photo-placeholder">Photo non disponible</div>')+'<div><b>'+esc(fullName)+'</b><small>Adhérent bénéficiaire de l’assistance</small></div>'}
@@ -275,13 +282,13 @@ function renderPayments(){const hs=$('histMember');if(hs){const cur=hs.value;hs.
 function renderAssistances(){$('assTable').innerHTML=[...db.assistances].sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(a=>`<tr><td>${frDate(a.date)}</td><td>${esc(a.nom||db.adherents.find(m=>m.id===a.adherentId)?.nom||'Adhérent archivé')}</td><td>${esc(a.motif)}</td><td>${esc(a.note||'—')}</td><td>${money(a.montant)}</td><td class="admin-only ${isAdmin?'':'hidden'} no-print"><button class="danger small" onclick="deleteRecord('assistances','${a.id}')">Supprimer</button></td></tr>`).join('')||'<tr><td colspan="6">Aucune assistance enregistrée.</td></tr>'}
 async function renderAnnouncements(){
  const host=$('announcementsList');if(!host)return;
- const cards=await Promise.all(db.annonces.map(async n=>'<div class="card">'+await announcementPoster(n)+'<div class="actions no-print"><button class="secondary small" onclick="shareAnnouncement(\''+n.id+'\')">Partager WhatsApp</button><button class="neutral small" onclick="copyAnnouncement(\''+n.id+'\')">Copier</button><button class="danger small admin-only '+(isAdmin?'':'hidden')+'" onclick="deleteRecord(\'annonces\',\''+n.id+'\')">Supprimer</button></div></div>'));
+ const cards=await Promise.all(uniqueAnnouncements(db.annonces).map(async n=>'<div class="card">'+await announcementPoster(n)+'<div class="actions no-print"><button class="secondary small" onclick="shareAnnouncement(\''+n.id+'\')">Partager WhatsApp</button><button class="neutral small" onclick="copyAnnouncement(\''+n.id+'\')">Copier</button><button class="danger small admin-only '+(isAdmin?'':'hidden')+'" onclick="deleteRecord(\'annonces\',\''+n.id+'\')">Supprimer</button></div></div>'));
  host.innerHTML=cards.join('')||'<div class="card">Aucune annonce publiée.</div>';
 }
 async function renderMemberPortal(){
  if(!currentMember)return;
  const m=currentMember,p=db.paiements.filter(x=>x.adherentId===m.id).sort((a,b)=>(b.date||'').localeCompare(a.date||'')),a=db.assistances.filter(x=>x.adherentId===m.id).sort((x,y)=>(y.date||'').localeCompare(x.date||''));
- const announcements=[...db.annonces].sort((x,y)=>(y.date||'').localeCompare(x.date||'')||(y.createdAt||'').localeCompare(x.createdAt||''));
+ const announcements=uniqueAnnouncements(db.annonces);
  $('portalWelcome').textContent='Bienvenue, '+m.prenoms+' '+m.nomFamille;
  $('portalSchool').textContent=(m.ecole||'')+' · Identifiant : '+m.identifiant;
  $('portalPaymentTotal').textContent=money(p.filter(x=>!x.annule).reduce((sum,x)=>sum+validAmount(x.montant),0));
